@@ -7,3 +7,4 @@ Start the development server from the project root:
 ```bash
 uvicorn app.main:app --reload
 ```# Netpulse
+# Netpulse
