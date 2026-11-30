@@ -60,6 +60,13 @@ class DeviceResponse(_IPv4Model):
     status: DeviceStatus = DeviceStatus.ONLINE
 
 
+class DeviceSummary(BaseModel):
+    total_devices: int
+    online_count: int
+    offline_count: int
+    device_types: list[str]
+
+
 class StatusUpdate(BaseModel):
     model_config = ConfigDict(json_schema_extra={"examples": [{"status": "offline"}]})
 

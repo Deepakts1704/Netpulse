@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 if TYPE_CHECKING:
-    from app.repositories.device_repository import InMemoryDeviceRepository
+    from app.repositories.contracts import DeviceRepository
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ class EventBus:
 
 
 def create_offline_alert(
-    repository: InMemoryDeviceRepository, device_id: UUID
+    repository: DeviceRepository, device_id: UUID
 ) -> None:
     from app.models import AlertResponse
 
