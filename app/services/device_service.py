@@ -1,16 +1,25 @@
 from uuid import UUID
 
+import structlog
+
 from app.events import create_offline_alert
 from app.models import DeviceCreate, DeviceResponse, DeviceStatus, DeviceSummary
 from app.repositories.contracts import DeviceRepository
 
 
+logger = structlog.get_logger("netpulse.devices")
+
+
 class DeviceAlreadyExistsError(Exception):
-    pass
+    def __init__(self, device_id: UUID) -> None:
+        self.device_id = device_id
+        super().__init__(f"Device {device_id} already exists")
 
 
 class DeviceNotFoundError(Exception):
-    pass
+    def __init__(self, device_id: UUID) -> None:
+        self.device_id = device_id
+        super().__init__(f"Device {device_id} not found")
 
 
 class DeviceService:
@@ -19,8 +28,10 @@ class DeviceService:
 
     def register(self, payload: DeviceCreate) -> DeviceResponse:
         if self._repository.get_device(payload.device_id) is not None:
-            raise DeviceAlreadyExistsError(f"Device {payload.device_id} already exists")
-        return self._repository.add_device(payload)
+            raise DeviceAlreadyExistsError(payload.device_id)
+        device = self._repository.add_device(payload)
+        logger.info("device_registered", device_id=str(device.device_id))
+        return device
 
     def list(self) -> list[DeviceResponse]:
         return self._repository.list_devices()
@@ -47,17 +58,25 @@ class DeviceService:
     def get_device(self, device_id: UUID) -> DeviceResponse:
         device = self._repository.get_device(device_id)
         if device is None:
-            raise DeviceNotFoundError(f"Device {device_id} not found")
+            raise DeviceNotFoundError(device_id)
         return device
 
     def update_status(self, device_id: UUID, new_status: DeviceStatus) -> DeviceResponse:
         current_device = self._repository.get_device(device_id)
         if current_device is None:
-            raise DeviceNotFoundError(f"Device {device_id} not found")
+            raise DeviceNotFoundError(device_id)
 
         device = self._repository.update_status(device_id, new_status)
         if device is None:
-            raise DeviceNotFoundError(f"Device {device_id} not found")
-        if current_device.status == DeviceStatus.ONLINE and new_status == DeviceStatus.OFFLINE:
+            raise DeviceNotFoundError(device_id)
+        offline_transition = (
+            current_device.status == DeviceStatus.ONLINE
+            and new_status == DeviceStatus.OFFLINE
+        )
+        if offline_transition:
             create_offline_alert(self._repository, device_id)
+        if current_device.status != device.status:
+            logger.info("device_status_changed", device_id=str(device_id))
+        if offline_transition:
+            logger.info("offline_alert_created", device_id=str(device_id))
         return device
