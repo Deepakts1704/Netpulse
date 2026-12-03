@@ -192,6 +192,11 @@ def test_device_list_filters_sorting_pagination_and_validation(test_client):
     offline = client.get("/devices", params={"status": "offline"}).json()
     routers = client.get("/devices", params={"device_type": "router"}).json()
     cisco = client.get("/devices", params={"search": "Cisco"}).json()
+    combined = client.get(
+        "/devices",
+        params={"search": "Cisco", "status": "online", "device_type": "router"},
+    ).json()
+    no_matches = client.get("/devices", params={"search": "NoSuchDevice"}).json()
     page = client.get("/devices", params={"limit": 5, "offset": 5}).json()
     offset_only = client.get("/devices", params={"offset": 1}).json()
 
@@ -202,6 +207,8 @@ def test_device_list_filters_sorting_pagination_and_validation(test_client):
     assert all(item["status"] == "offline" for item in offline)
     assert all(item["device_type"] == "router" for item in routers)
     assert [item["name"] for item in cisco] == ["Cisco-Router-01", "Cisco-Server-02"]
+    assert [item["name"] for item in combined] == ["Cisco-Router-01"]
+    assert no_matches == []
     assert [item["device_id"] for item in page] == [
         item["device_id"] for item in all_devices[5:10]
     ]
