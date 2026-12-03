@@ -164,3 +164,50 @@ def test_failed_alert_creation_rolls_back_status_and_alert(test_client, monkeypa
         assert device is not None
         assert device.status == "online"
         assert session.scalars(select(AlertRow)).all() == []
+
+
+def test_device_list_filters_sorting_pagination_and_validation(test_client):
+    client, session_factory = test_client
+    rows = []
+    for index in range(21):
+        name = f"Device-{index + 1:02}"
+        if index == 0:
+            name = "Cisco-Router-01"
+        elif index == 1:
+            name = "Cisco-Server-02"
+        rows.append(
+            DeviceRow(
+                device_id=UUID(int=index + 1),
+                name=name,
+                device_type=("router", "switch", "server")[index % 3],
+                ip_address=f"192.0.2.{index + 1}",
+                status="offline" if index % 2 else "online",
+            )
+        )
+    with session_factory() as session:
+        session.add_all(rows)
+        session.commit()
+
+    all_devices = client.get("/devices").json()
+    offline = client.get("/devices", params={"status": "offline"}).json()
+    routers = client.get("/devices", params={"device_type": "router"}).json()
+    cisco = client.get("/devices", params={"search": "Cisco"}).json()
+    page = client.get("/devices", params={"limit": 5, "offset": 5}).json()
+    offset_only = client.get("/devices", params={"offset": 1}).json()
+
+    assert len(all_devices) == 21
+    assert [item["device_id"] for item in all_devices] == sorted(
+        item["device_id"] for item in all_devices
+    )
+    assert all(item["status"] == "offline" for item in offline)
+    assert all(item["device_type"] == "router" for item in routers)
+    assert [item["name"] for item in cisco] == ["Cisco-Router-01", "Cisco-Server-02"]
+    assert [item["device_id"] for item in page] == [
+        item["device_id"] for item in all_devices[5:10]
+    ]
+    assert [item["device_id"] for item in offset_only] == [
+        item["device_id"] for item in all_devices[1:21]
+    ]
+    assert client.get("/devices", params={"limit": 0}).status_code == 422
+    assert client.get("/devices", params={"limit": 101}).status_code == 422
+    assert client.get("/devices", params={"offset": -1}).status_code == 422

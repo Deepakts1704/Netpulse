@@ -1,0 +1,4 @@
+python scripts/seed_devices.py
+Inserted 15 demo devices; skipped 0 existing records.
+python scripts/seed_devices.py
+Inserted 0 demo devices; skipped 15 existing records.
